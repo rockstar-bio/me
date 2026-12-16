@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 
+import { cacheLife } from "next/cache"
 import { ImageResponse } from "next/og"
 
 import { profile, socials } from "@/content/profile"
@@ -12,8 +13,7 @@ export const contentType = "image/png"
 
 /** The share card: a profile, not a poster. Rendered once at build time. */
 export default async function OpengraphImage() {
-  const avatar = await readFile(path.join(process.cwd(), "public", profile.avatar))
-  const avatarSrc = `data:image/jpeg;base64,${avatar.toString("base64")}`
+  const avatarSrc = await avatarDataUrl()
   const links = ["rockstar.bio", ...socials.filter((s) => s.href.startsWith("http")).map((s) => displayHost(s.href))]
 
   return new ImageResponse(
@@ -35,9 +35,9 @@ export default async function OpengraphImage() {
           <img
             src={avatarSrc}
             alt=""
-            width={248}
-            height={248}
-            style={{ borderRadius: 9999, border: "6px solid #262626", objectFit: "cover" }}
+            width={300}
+            height={300}
+            style={{ objectFit: "contain" }}
           />
           <div style={{ display: "flex", flexDirection: "column", gap: 14, flex: 1 }}>
             <div style={{ display: "flex", fontSize: 76, fontWeight: 600, letterSpacing: -3, lineHeight: 1 }}>
@@ -74,4 +74,12 @@ export default async function OpengraphImage() {
     ),
     size,
   )
+}
+
+/** The avatar file only changes with a deploy, so the card stays in the static build. */
+async function avatarDataUrl() {
+  "use cache"
+  cacheLife("max")
+  const avatar = await readFile(path.join(process.cwd(), "public", profile.avatar))
+  return `data:image/png;base64,${avatar.toString("base64")}`
 }

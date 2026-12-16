@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google"
 import { cn } from "rockin/cn"
 import { Layout } from "rockin/layout"
 
+import { ThemeScript } from "@/components/theme-script"
 import { profile } from "@/content/profile"
 
 import "./globals.css"
@@ -43,7 +44,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       data-scroll-behavior="smooth"
     lang="en" suppressHydrationWarning className={cn(sans.variable, mono.variable, "antialiased")}>
       <body className="root flex min-h-dvh flex-col font-sans antialiased">
-        <Layout>
+        {/* A fixed cookie keeps cookies() out of the root layout, so the page can be prerendered.
+            ThemeScript then applies the visitor's saved theme before first paint. */}
+        <Layout cookie="color-scheme=dark">
+          <ThemeScript />
           <div className="app-container">{children}</div>
         </Layout>
       </body>

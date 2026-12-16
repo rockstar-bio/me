@@ -1,3 +1,5 @@
+import { Suspense } from "react"
+import { cacheLife } from "next/cache"
 import Image from "next/image"
 
 import { cn } from "rockin/cn"
@@ -5,23 +7,25 @@ import { ArrowUpRight, MapPin } from "rockin/gravity"
 import { ThemeToggle } from "rockin/ui"
 
 import { JsonLd, personSchema } from "@/components/json-ld"
+import { ServerCard } from "@/components/server-card"
 import { SocialIcon } from "@/components/social-icon"
 import { UpdateFilters } from "@/components/update-filters"
 import { profile, projects, socials } from "@/content/profile"
 import { updates, updateTypes, type Update, type UpdateType } from "@/content/updates"
 import { displayHost, formatDate } from "@/lib/format"
+import { getServerStats } from "@/lib/server-stats"
 
-const filterLabels: Record<UpdateType | "all", string> = { all: "All", life: "Life", trip: "Trips", work: "Work" }
+const filterLabels: Record<Filter, string> = { all: "All", life: "Life", trip: "Trips", work: "Work" }
 const typeLabels: Record<UpdateType, string> = { life: "Life", trip: "Trip", work: "Work" }
 
 const external = { target: "_blank", rel: "noopener noreferrer" } as const
 
-export default async function Home({ searchParams }: PageProps<"/">) {
-  const raw = (await searchParams).show
-  const show = (updateTypes as readonly string[]).includes(String(raw)) ? (raw as UpdateType) : "all"
-  const sorted = [...updates].sort((a, b) => b.date.localeCompare(a.date))
-  const visible = show === "all" ? sorted : sorted.filter((update) => update.type === show)
+type Filter = UpdateType | "all"
 
+const sorted = [...updates].sort((a, b) => b.date.localeCompare(a.date))
+
+/** The page is a prerendered shell; the filtered updates and live server stats stream in. */
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-16 px-5 pt-6 pb-20 sm:pt-10">
       <JsonLd data={{ "@type": "ProfilePage", url: profile.url, mainEntity: personSchema }} />
@@ -35,10 +39,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         <Image
           src={profile.avatar}
           alt={profile.name}
-          width={96}
-          height={96}
+          width={112}
+          height={112}
           priority
-          className="size-24 rounded-full border border-border bg-muted object-cover"
+          className="size-28 object-contain"
         />
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-semibold tracking-tight">{profile.displayName}</h1>
@@ -79,26 +83,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
       {/* Updates */}
       <section aria-labelledby="updates-title" className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="updates-title" className="text-sm font-medium text-muted-foreground">
-            Updates
-          </h2>
-          <UpdateFilters value={show} />
-        </div>
-
-        {visible.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border px-5 py-10 text-center text-sm text-muted-foreground">
-            {show === "trip" ? "No trips posted yet." : `No ${filterLabels[show].toLowerCase()} updates yet.`}
-          </p>
-        ) : (
-          <ol className="flex flex-col">
-            {visible.map((update) => (
-              <li key={`${update.date}-${update.title}`}>
-                <UpdateItem update={update} />
-              </li>
-            ))}
-          </ol>
-        )}
+        {/* Until ?show= is read, show every update: the common case, with no layout shift. */}
+        <Suspense fallback={<Updates show="all" />}>
+          <FilteredUpdates searchParams={searchParams} />
+        </Suspense>
       </section>
 
       {/* Projects */}
@@ -131,11 +119,59 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         </ul>
       </section>
 
+      <Suspense>
+        <LiveServer />
+      </Suspense>
+
       <footer className="border-t border-border pt-6 text-sm text-muted-foreground">
-        © {new Date().getFullYear()} {profile.displayName}
+        © <Year /> {profile.displayName}
       </footer>
     </main>
   )
+}
+
+async function FilteredUpdates({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
+  const { show } = await searchParams
+  return <Updates show={(updateTypes as readonly string[]).includes(String(show)) ? (show as UpdateType) : "all"} />
+}
+
+function Updates({ show }: { show: Filter }) {
+  const visible = show === "all" ? sorted : sorted.filter((update) => update.type === show)
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="updates-title" className="text-sm font-medium text-muted-foreground">
+          Updates
+        </h2>
+        <UpdateFilters value={show} />
+      </div>
+      {visible.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border px-5 py-10 text-center text-sm text-muted-foreground">
+          {show === "trip" ? "No trips posted yet." : `No ${filterLabels[show].toLowerCase()} updates yet.`}
+        </p>
+      ) : (
+        <ol className="flex flex-col">
+          {visible.map((update) => (
+            <li key={`${update.date}-${update.title}`}>
+              <UpdateItem update={update} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  )
+}
+
+/** Hidden until the Openship env is set, or while no reading exists yet. */
+async function LiveServer() {
+  const server = await getServerStats()
+  return server && <ServerCard initial={server} />
+}
+
+async function Year() {
+  "use cache"
+  cacheLife("days")
+  return new Date().getFullYear()
 }
 
 function UpdateItem({ update }: { update: Update }) {

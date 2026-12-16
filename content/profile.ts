@@ -3,7 +3,7 @@ export const profile = {
   /** The name as shown on the page, tab and share cards. */
   displayName: "Rock Star 💕",
   url: "https://rockstar.bio",
-  avatar: "/avatar.jpg",
+  avatar: "/avatar.png",
   headline: "Software & Hardware",
   location: "India",
   bio: "I build things that solve real problems, from software and infrastructure to hardware and businesses.",
